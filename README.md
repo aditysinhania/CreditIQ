@@ -41,12 +41,14 @@ GitHub (auto-deploy on push)
 ```bash
 git clone https://github.com/aditysinhania/CreditIQ.git
 cd CreditIQ
-cp .env.example .env
 cp backend/.env.example backend/.env
 cp frontend/.env.example frontend/.env.local
 ```
 
-Edit `backend/.env` with your local `DATABASE_URL` and a strong `SECRET_KEY`.
+Edit `backend/.env` with your local `DATABASE_URL` and a strong `SECRET_KEY`.  
+Do **not** commit `.env` / `.env.local`. Templates stay as `.env.example`.
+
+Optional for Docker Compose helpers: `cp .env.example .env` (Postgres password, etc.).
 
 ### 2. Database
 
@@ -75,9 +77,10 @@ source venv/bin/activate
 
 pip install -r requirements.txt
 
-# Train ML models (first time)
+# Train ML models (first time — also runs automatically on Render/Docker build)
 cd ../ml && python generate_and_train.py && cd ../backend
 
+# Tables are also created on API startup; init_db.py is optional
 python init_db.py
 uvicorn app.main:app --host 0.0.0.0 --reload --port 8000
 ```
@@ -243,7 +246,9 @@ See root `.env.example`, `backend/.env.example`, and `frontend/.env.example`. Ne
 | Render health check fails | Ensure `/health` returns 200. Confirm start uses `--host 0.0.0.0` and `$PORT`. |
 | ML model file not found | Re-run build so `scripts/render_build.sh` trains models; check start uses `ml/models`. |
 | Render free sleep / timeout | First request after idle wakes the service; wait and retry. |
-| Build OOM / timeout while training | Retry the deploy; free builds can be slow. Locally train once and verify `ml/generate_and_train.py` works. |
+| Build OOM / timeout while training | Defaults use smaller N/trees/`n_jobs=1`. Raise with `CREDITIQ_TRAIN_N`, `CREDITIQ_RF_TREES`, `CREDITIQ_RF_JOBS` locally. |
+| App refuses to start in production | `APP_ENV=production` blocks localhost `DATABASE_URL` and weak `SECRET_KEY`. Set Neon + a 32+ char secret. |
+| Docker Desktop not running | `docker compose` needs Docker Desktop started on Windows. |
 | JWT / 401 everywhere | Regenerate `SECRET_KEY` only if intentional; users must log in again after key rotation. |
 
 ---
@@ -252,24 +257,25 @@ See root `.env.example`, `backend/.env.example`, and `frontend/.env.example`. Ne
 
 ```
 CreditIQ/
-├── backend/               # FastAPI app
-│   ├── app/
-│   ├── Dockerfile         # Repo-root build context
+├── backend/                 # FastAPI (Render root of app code)
+│   ├── app/                 # main, api, core, db, models, schemas, services
+│   ├── Dockerfile           # build context = repo root
 │   ├── requirements.txt
+│   ├── init_db.py           # optional local DB bootstrap
 │   └── .env.example
-├── frontend/              # React + Vite
+├── frontend/                # React + Vite (Vercel Root Directory)
 │   ├── src/
 │   ├── vercel.json
 │   └── .env.example
-├── ml/                    # Dataset + model training
+├── ml/                      # Train scripts; .pkl produced at build / locally
 │   └── generate_and_train.py
 ├── scripts/
-│   ├── render_build.sh    # pip install + train models
-│   └── render_start.sh    # uvicorn 0.0.0.0:$PORT
-├── blockchain/            # Optional Ganache tooling
-├── render.yaml            # Render Blueprint
-├── docker-compose.yml
-└── .env.example
+│   ├── render_build.sh      # pip + train models
+│   └── render_start.sh      # uvicorn 0.0.0.0:$PORT
+├── blockchain/              # Optional local Ganache tooling (cloud uses simulation)
+├── render.yaml              # Render Blueprint
+├── docker-compose.yml       # Local full stack
+└── .env.example             # Index of all env vars
 ```
 
 ---

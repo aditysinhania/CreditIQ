@@ -1,9 +1,13 @@
 # Render Blueprint — CreditIQ Backend
 # Docs: https://render.com/docs/blueprint-spec
-# Import this repo on Render: New → Blueprint → select this file
 #
-# After first deploy, set FRONTEND_URL to your Vercel URL in the Render dashboard
-# so CORS allows the production frontend.
+# Setup order:
+#   1. Create Neon DB → paste connection string into DATABASE_URL below (dashboard)
+#   2. Apply this Blueprint / create the web service
+#   3. Deploy frontend on Vercel (Root Directory = frontend)
+#   4. Set FRONTEND_URL to the Vercel origin (e.g. https://creditiq.vercel.app) and redeploy
+#
+# sync: false means YOU must enter the value in the Render dashboard after create.
 
 services:
   - type: web
@@ -23,12 +27,14 @@ services:
         value: "false"
       - key: PYTHON_VERSION
         value: "3.11.9"
+      # Required — Neon connection string (include sslmode=require)
       - key: DATABASE_URL
         sync: false
       - key: SECRET_KEY
         generateValue: true
       - key: JWT_SECRET
         sync: false
+      # Required for browser CORS — your Vercel URL, no trailing slash
       - key: FRONTEND_URL
         sync: false
       - key: CORS_ORIGINS

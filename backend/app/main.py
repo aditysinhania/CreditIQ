@@ -12,6 +12,8 @@ from loguru import logger
 
 from app.core.config import settings
 from app.db.database import Base, engine
+# Import models so metadata is registered before create_all
+from app.models import models as _models  # noqa: F401
 from app.services.ml_service import ml_service
 from app.api import auth, predictions, analytics
 
@@ -26,11 +28,24 @@ logger.add("logs/app.log", rotation="10 MB", retention="7 days", level="DEBUG")
 # ── Startup / shutdown ───────────────────────────────────────────
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    logger.info("Starting Credit Scoring System API")
-    Base.metadata.create_all(bind=engine)
-    logger.info("Database tables ensured")
-    ml_service.load()
-    logger.info("ML models loaded")
+    logger.info(f"Starting {settings.APP_NAME} (env={settings.APP_ENV})")
+    try:
+        Base.metadata.create_all(bind=engine)
+        logger.info("Database tables ensured")
+    except Exception as e:
+        logger.error(f"Database initialization failed: {e}")
+        raise
+
+    try:
+        ml_service.load()
+        logger.info("ML models loaded")
+    except Exception as e:
+        logger.error(
+            f"ML model loading failed from {settings.ML_MODELS_PATH}: {e}. "
+            "Train models with: cd ml && python generate_and_train.py"
+        )
+        raise
+
     yield
     logger.info("Shutting down")
 

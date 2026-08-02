@@ -12,16 +12,16 @@
     "credit_utilization"
   ],
   "feature_importance": {
-    "age": 0.002778,
-    "annual_income": 0.013667,
-    "employment_status": 0.001438,
-    "loan_amount": 0.003108,
-    "debt_to_income": 0.044249,
-    "credit_history_length": 0.025967,
-    "payment_history": 0.774381,
-    "num_open_accounts": 0.001785,
-    "num_credit_inquiries": 0.017103,
-    "credit_utilization": 0.115525
+    "age": 0.002921,
+    "annual_income": 0.01143,
+    "employment_status": 0.001234,
+    "loan_amount": 0.003879,
+    "debt_to_income": 0.041653,
+    "credit_history_length": 0.023421,
+    "payment_history": 0.780213,
+    "num_open_accounts": 0.002092,
+    "num_credit_inquiries": 0.015001,
+    "credit_utilization": 0.118157
   },
   "employment_classes": [
     "employed",
@@ -39,10 +39,10 @@
     "High"
   ],
   "model_metrics": {
-    "regressor_mae": 20.727,
-    "regressor_rmse": 27.952942600019767,
-    "regressor_r2": 0.9740683533524868,
-    "classifier_accuracy": 0.9233333333333333
+    "regressor_mae": 24.814,
+    "regressor_rmse": 35.6959661586572,
+    "regressor_r2": 0.9582833626606623,
+    "classifier_accuracy": 0.914
   },
   "score_thresholds": {
     "Low": 750,

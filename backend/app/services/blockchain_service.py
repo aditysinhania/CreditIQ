@@ -2,9 +2,10 @@
 Blockchain verification service.
 Connects to Ganache (local) via Web3.py and stores prediction hashes on-chain.
 Falls back to simulation mode when Ganache is unavailable.
+
+Connection is lazy — avoids a multi-second cold-start timeout on Render free tier
+when no RPC / contract is configured.
 """
-import json
-import time
 from typing import Optional, Dict
 from loguru import logger
 
@@ -57,9 +58,21 @@ class BlockchainService:
         self.contract = None
         self.account = None
         self.simulation_mode = False
+        self._init_attempted = False
+
+    def _ensure_connected(self):
+        if self._init_attempted:
+            return
+        self._init_attempted = True
         self._connect()
 
     def _connect(self):
+        # Skip RPC probe entirely when no contract is configured (typical on Render)
+        if not settings.CONTRACT_ADDRESS:
+            logger.info("Blockchain simulation mode (CONTRACT_ADDRESS not set)")
+            self.simulation_mode = True
+            return
+
         try:
             from web3 import Web3
             self.w3 = Web3(Web3.HTTPProvider(settings.GANACHE_URL, request_kwargs={"timeout": 5}))
@@ -69,13 +82,12 @@ class BlockchainService:
             if settings.DEPLOYER_PRIVATE_KEY:
                 self.account = self.w3.eth.account.from_key(settings.DEPLOYER_PRIVATE_KEY)
             else:
-                self.account = self.w3.eth.accounts[0]  # use first Ganache account
+                self.account = self.w3.eth.accounts[0]
 
-            if settings.CONTRACT_ADDRESS:
-                self.contract = self.w3.eth.contract(
-                    address=Web3.to_checksum_address(settings.CONTRACT_ADDRESS),
-                    abi=CONTRACT_ABI,
-                )
+            self.contract = self.w3.eth.contract(
+                address=Web3.to_checksum_address(settings.CONTRACT_ADDRESS),
+                abi=CONTRACT_ABI,
+            )
             logger.info(f"Blockchain connected: {settings.GANACHE_URL}, account={self.account}")
         except Exception as e:
             logger.warning(f"Blockchain unavailable ({e}). Running in simulation mode.")
@@ -88,6 +100,7 @@ class BlockchainService:
         Store prediction hash on-chain.
         Returns tx_hash, block_number, and verified flag.
         """
+        self._ensure_connected()
         if self.simulation_mode or not self.contract:
             return self._simulate(prediction_hash, score, risk_category)
 
@@ -127,6 +140,7 @@ class BlockchainService:
 
     def verify_prediction(self, prediction_hash: str) -> Optional[Dict]:
         """Retrieve a stored prediction from the chain."""
+        self._ensure_connected()
         if self.simulation_mode or not self.contract:
             return None
         try:

@@ -13,7 +13,8 @@ from sklearn.metrics import (
 import joblib, json, os
 
 np.random.seed(42)
-N = 15_000
+# Sized for Render free-tier build memory (override with CREDITIQ_TRAIN_N)
+N = int(os.environ.get("CREDITIQ_TRAIN_N", "5000"))
 
 print("=" * 60)
 print("  CREDIT SCORING — ML PIPELINE")
@@ -131,8 +132,11 @@ Xtr_c, Xte_c, ytr_c, yte_c = train_test_split(X, y_risk, test_size=0.2, random_s
 
 # ── 3. Regressor ─────────────────────────────────────────────────
 print("\n[TRAIN] RandomForestRegressor …")
-reg = RandomForestRegressor(n_estimators=200, max_depth=15, min_samples_leaf=5,
-                             random_state=42, n_jobs=-1)
+# n_jobs=1 avoids OOM on Render free builders; raise locally via CREDITIQ_RF_JOBS
+_jobs = int(os.environ.get("CREDITIQ_RF_JOBS", "1"))
+_trees = int(os.environ.get("CREDITIQ_RF_TREES", "100"))
+reg = RandomForestRegressor(n_estimators=_trees, max_depth=15, min_samples_leaf=5,
+                             random_state=42, n_jobs=_jobs)
 reg.fit(Xtr, ytr)
 preds = np.clip(reg.predict(Xte), 300, 900).astype(int)
 mae  = mean_absolute_error(yte, preds)
@@ -142,8 +146,8 @@ print(f"  MAE={mae:.2f}  RMSE={rmse:.2f}  R²={r2:.4f}")
 
 # ── 4. Classifier ────────────────────────────────────────────────
 print("\n[TRAIN] RandomForestClassifier …")
-clf = RandomForestClassifier(n_estimators=200, max_depth=15, min_samples_leaf=5,
-                              random_state=42, n_jobs=-1)
+clf = RandomForestClassifier(n_estimators=_trees, max_depth=15, min_samples_leaf=5,
+                              random_state=42, n_jobs=_jobs)
 clf.fit(Xtr_c, ytr_c)
 acc = accuracy_score(yte_c, clf.predict(Xte_c))
 print(f"  Accuracy={acc:.4f}")
