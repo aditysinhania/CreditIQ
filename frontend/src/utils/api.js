@@ -1,10 +1,27 @@
 import axios from 'axios'
 
-// Vercel / production: set VITE_API_URL to https://<your-render-service>.onrender.com/api
-// Local Vite: leave unset to use /api (proxied to the backend in vite.config.js)
-// Docker + nginx: leave as /api (nginx proxies to the backend service)
+/**
+ * Normalize API base so requests always hit backend `/api/*` routes.
+ *
+ * Accepts either:
+ *   https://creditiq-api-7pam.onrender.com
+ *   https://creditiq-api-7pam.onrender.com/api
+ *
+ * Local / Docker: unset → `/api` (Vite proxy or nginx).
+ */
+function resolveApiBaseUrl(raw) {
+  const value = (raw || '').trim()
+  if (!value) return '/api'
+
+  const stripped = value.replace(/\/+$/, '')
+  if (stripped.endsWith('/api')) return stripped
+  return `${stripped}/api`
+}
+
+const apiBaseUrl = resolveApiBaseUrl(import.meta.env.VITE_API_URL)
+
 const api = axios.create({
-  baseURL: import.meta.env.VITE_API_URL || '/api',
+  baseURL: apiBaseUrl,
   timeout: 30000,
 })
 
@@ -34,14 +51,13 @@ api.interceptors.response.use(
   }
 )
 
-// ── Auth ────────────────────────────────────────────────────────
+// Paths are relative to baseURL (…/api). Final URLs: …/api/auth/…, …/api/predictions/…, etc.
 export const authAPI = {
   register: (data) => api.post('/auth/register', data),
   login:    (data) => api.post('/auth/login', data),
   me:       ()     => api.get('/auth/me'),
 }
 
-// ── Predictions ─────────────────────────────────────────────────
 export const predictAPI = {
   predict:        (data) => api.post('/predictions/predict', data),
   history:        (skip = 0, limit = 50) => api.get(`/predictions/history?skip=${skip}&limit=${limit}`),
@@ -49,10 +65,10 @@ export const predictAPI = {
   verifyOnChain:  (id)   => api.get(`/predictions/${id}/verify-blockchain`),
 }
 
-// ── Analytics ───────────────────────────────────────────────────
 export const analyticsAPI = {
   summary:   () => api.get('/analytics/summary'),
   modelInfo: () => api.get('/analytics/model-info'),
 }
 
+export { apiBaseUrl, resolveApiBaseUrl }
 export default api

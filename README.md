@@ -227,7 +227,8 @@ FRONTEND_URL=https://creditiq.vercel.app
 
 | Variable       | Required | Description                                                    |
 |----------------|----------|----------------------------------------------------------------|
-| `VITE_API_URL` | Yes      | Backend API base **including** `/api`, e.g. `https://….onrender.com/api` |
+| `VITE_API_URL` | Yes      | Backend origin, e.g. `https://….onrender.com` **or** `…/api` ( `/api` is appended if missing) |
+
 
 ### Local helpers (`.env.example`)
 
