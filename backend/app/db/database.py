@@ -1,9 +1,24 @@
-"""SQLAlchemy async-compatible database setup."""
+"""SQLAlchemy database setup. Reads DATABASE_URL from environment via settings."""
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker, DeclarativeBase
+
 from app.core.config import settings
 
-engine = create_engine(settings.DATABASE_URL, pool_pre_ping=True, echo=False)
+
+def _database_url() -> str:
+    url = settings.DATABASE_URL
+    # Safety net if URL bypassed validators
+    if url.startswith("postgres://"):
+        url = "postgresql://" + url[len("postgres://") :]
+    return url
+
+
+engine = create_engine(
+    _database_url(),
+    pool_pre_ping=True,
+    pool_recycle=300,
+    echo=False,
+)
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 

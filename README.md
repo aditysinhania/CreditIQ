@@ -1,365 +1,295 @@
-# CreditIQ — AI-Powered Credit Scoring System with Blockchain Verification
+# CreditIQ
 
-A production-ready, portfolio-grade full-stack application that predicts credit scores (300–900) using Machine Learning, explains predictions with SHAP-style attribution, and permanently stores a tamper-proof hash of every prediction on a local Ethereum blockchain (Ganache).
+AI-powered credit scoring with SHAP-style explanations and optional blockchain verification.
+
+**Stack:** React (Vite) · FastAPI · PostgreSQL · scikit-learn
+
+**Free cloud targets:** Vercel (frontend) · Render (backend) · Neon (database)
 
 ---
 
-## Tech Stack
+## Deployment Architecture
 
-| Layer | Technology |
-|---|---|
-| **ML** | Python · scikit-learn RandomForest · Feature Attribution (SHAP-style) |
-| **Backend** | FastAPI · SQLAlchemy · PostgreSQL · JWT Auth · Pydantic v2 |
-| **Blockchain** | Solidity 0.8.19 · Ganache · Web3.py · py-solc-x |
-| **Frontend** | React 18 · Vite · Tailwind CSS · Recharts · Zustand · React Router v6 |
-| **DevOps** | Docker · docker-compose · Nginx |
+```
+GitHub (auto-deploy on push)
+        │
+        ├──────────────► Vercel  ──► React SPA (VITE_API_URL → Render)
+        │
+        └──────────────► Render  ──► FastAPI + uvicorn
+                              │
+                              └──── Neon PostgreSQL (DATABASE_URL)
+```
+
+| Layer     | Service | Role                          |
+|-----------|---------|-------------------------------|
+| Frontend  | Vercel  | Static Vite build             |
+| Backend   | Render  | FastAPI Web Service (free)    |
+| Database  | Neon    | Managed PostgreSQL (free)     |
+
+---
+
+## Local Setup
+
+### Prerequisites
+
+- Python 3.11+
+- Node.js 20+
+- PostgreSQL 16 (or Docker)
+
+### 1. Clone & environment
+
+```bash
+git clone https://github.com/aditysinhania/CreditIQ.git
+cd CreditIQ
+cp .env.example .env
+cp backend/.env.example backend/.env
+cp frontend/.env.example frontend/.env.local
+```
+
+Edit `backend/.env` with your local `DATABASE_URL` and a strong `SECRET_KEY`.
+
+### 2. Database
+
+**Option A — Docker Postgres only:**
+
+```bash
+docker compose up -d postgres
+```
+
+**Option B — Local Postgres:** create a database named `credit_scoring` and set:
+
+```
+DATABASE_URL=postgresql://postgres:password@127.0.0.1:5432/credit_scoring
+```
+
+### 3. Backend
+
+```bash
+cd backend
+python -m venv venv
+
+# Windows
+venv\Scripts\activate
+# macOS / Linux
+source venv/bin/activate
+
+pip install -r requirements.txt
+
+# Train ML models (first time)
+cd ../ml && python generate_and_train.py && cd ../backend
+
+python init_db.py
+uvicorn app.main:app --host 0.0.0.0 --reload --port 8000
+```
+
+API: `http://127.0.0.1:8000` · Docs: `http://127.0.0.1:8000/docs` · Health: `http://127.0.0.1:8000/health`
+
+### 4. Frontend
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Leave `VITE_API_URL` empty so Vite proxies `/api` to the backend (`VITE_DEV_PROXY_TARGET`, default `http://127.0.0.1:8000`).
+
+App: `http://127.0.0.1:3000`
+
+### 5. Full stack with Docker
+
+From the repo root:
+
+```bash
+docker compose up --build
+```
+
+- Frontend: `http://127.0.0.1`
+- API docs: `http://127.0.0.1:8000/docs`
+
+ML models are trained during the backend image build.
+
+---
+
+## Connect Neon Database
+
+1. Sign up at [neon.tech](https://neon.tech) (free tier).
+2. Create a project → create a database.
+3. Copy the connection string from the Neon dashboard.
+4. If it starts with `postgres://`, the app converts it to `postgresql://` automatically.
+5. Prefer a string that includes `?sslmode=require`.
+6. Set this as `DATABASE_URL` on Render (and optionally in local `.env` for testing).
+
+Example shape (not a real secret):
+
+```
+DATABASE_URL=postgresql://user:pass@ep-xxxx.region.aws.neon.tech/neondb?sslmode=require
+```
+
+Tables are created on backend startup (`Base.metadata.create_all`).
+
+---
+
+## Deploy Backend to Render
+
+### Quick path (Blueprint)
+
+1. Push this repository to GitHub.
+2. Open [Render Dashboard](https://dashboard.render.com) → **New** → **Blueprint**.
+3. Connect the `CreditIQ` GitHub repository.
+4. Render reads `render.yaml` and creates the `creditiq-api` web service.
+5. Set required environment variables (see below) — especially `DATABASE_URL` and `FRONTEND_URL`.
+6. Deploy. Auto-deploy stays on for pushes to `main`.
+
+Build trains ML models via `scripts/render_build.sh`.  
+Start binds `0.0.0.0:$PORT` via `scripts/render_start.sh`.  
+Health check: `GET /health` → `{"status":"ok", ...}`.
+
+### Manual Web Service (alternative)
+
+1. **New** → **Web Service** → import the GitHub repo.
+2. Settings:
+
+| Setting            | Value                         |
+|--------------------|-------------------------------|
+| Runtime            | Python 3                      |
+| Build Command      | `bash scripts/render_build.sh` |
+| Start Command      | `bash scripts/render_start.sh` |
+| Health Check Path  | `/health`                     |
+| Plan               | Free                          |
+
+3. Add env vars from **Required Environment Variables**.
+4. After the first successful deploy, note the URL: `https://creditiq-api.onrender.com` (name may vary).
+
+> Free-tier note: the service spins down after idle time; the first request may take ~30–60s. Build includes model training and can take several minutes.
+
+---
+
+## Deploy Frontend to Vercel
+
+1. Open [Vercel](https://vercel.com) → **Add New Project** → import `CreditIQ` from GitHub.
+2. Configure:
+
+| Setting         | Value                                      |
+|-----------------|--------------------------------------------|
+| Root Directory  | `frontend`                                 |
+| Framework       | Vite                                       |
+| Build Command   | `npm run build` (default)                  |
+| Output Directory| `dist` (default)                           |
+| Install Command | `npm install`                              |
+
+3. Environment variable:
+
+| Name           | Value                                              |
+|----------------|----------------------------------------------------|
+| `VITE_API_URL` | `https://<your-render-service>.onrender.com/api`   |
+
+4. Deploy. Auto-deploy runs on every push to the connected branch.
+5. Copy the Vercel URL (e.g. `https://creditiq.vercel.app`).
+6. Back on Render, set:
+
+```
+FRONTEND_URL=https://creditiq.vercel.app
+```
+
+(and redeploy the backend so CORS picks it up).
+
+`frontend/vercel.json` enables SPA client-side routing.
+
+---
+
+## Required Environment Variables
+
+### Backend (Render)
+
+| Variable                     | Required | Description                                      |
+|------------------------------|----------|--------------------------------------------------|
+| `DATABASE_URL`               | Yes      | Neon (or other) PostgreSQL URL                   |
+| `SECRET_KEY`                 | Yes      | JWT signing key (32+ random chars)               |
+| `JWT_SECRET`                 | No       | Alias for `SECRET_KEY` if preferred              |
+| `FRONTEND_URL`               | Yes\*    | Vercel origin, e.g. `https://….vercel.app`       |
+| `CORS_ORIGINS`               | No       | Extra origins, comma-separated                   |
+| `APP_ENV`                    | No       | `production` on Render                           |
+| `DEBUG`                      | No       | `false` on Render                                |
+| `ALGORITHM`                  | No       | Default `HS256`                                  |
+| `ACCESS_TOKEN_EXPIRE_MINUTES`| No       | Default `1440`                                   |
+| `GANACHE_URL`                | No       | Optional; simulation used if RPC unavailable     |
+| `DEPLOYER_PRIVATE_KEY`       | No       | Blockchain deploy key                            |
+| `CONTRACT_ADDRESS`           | No       | Deployed contract address                        |
+| `PORT`                       | Auto     | Set by Render — do not hardcode                  |
+
+\*Required for browser calls from the Vercel domain.
+
+### Frontend (Vercel)
+
+| Variable       | Required | Description                                                    |
+|----------------|----------|----------------------------------------------------------------|
+| `VITE_API_URL` | Yes      | Backend API base **including** `/api`, e.g. `https://….onrender.com/api` |
+
+### Local helpers (`.env.example`)
+
+See root `.env.example`, `backend/.env.example`, and `frontend/.env.example`. Never commit real `.env` files.
+
+---
+
+## Common Errors
+
+| Symptom | Fix |
+|---------|-----|
+| CORS blocked from Vercel | Set `FRONTEND_URL` on Render to the exact Vercel origin (https, no trailing slash). Redeploy. |
+| `connection refused` / DB errors | Check Neon `DATABASE_URL`, include `sslmode=require`, confirm the DB is active. |
+| `postgres://` dialect error | Already handled — URL is normalized to `postgresql://`. |
+| Frontend calls fail / 404 on `/api` | Set `VITE_API_URL` on Vercel and **redeploy frontend** (Vite embeds env at build time). |
+| Render health check fails | Ensure `/health` returns 200. Confirm start uses `--host 0.0.0.0` and `$PORT`. |
+| ML model file not found | Re-run build so `scripts/render_build.sh` trains models; check start uses `ml/models`. |
+| Render free sleep / timeout | First request after idle wakes the service; wait and retry. |
+| Build OOM / timeout while training | Retry the deploy; free builds can be slow. Locally train once and verify `ml/generate_and_train.py` works. |
+| JWT / 401 everywhere | Regenerate `SECRET_KEY` only if intentional; users must log in again after key rotation. |
 
 ---
 
 ## Project Structure
 
 ```
-credit-scoring-system/
-├── backend/                    # FastAPI application
+CreditIQ/
+├── backend/               # FastAPI app
 │   ├── app/
-│   │   ├── api/                # Route handlers
-│   │   │   ├── auth.py         # Register / Login / Me
-│   │   │   ├── predictions.py  # Predict / History / Verify
-│   │   │   ├── analytics.py    # Dashboard data
-│   │   │   └── deps.py         # JWT dependency
-│   │   ├── core/
-│   │   │   ├── config.py       # Settings (pydantic-settings)
-│   │   │   └── security.py     # JWT + bcrypt
-│   │   ├── db/
-│   │   │   └── database.py     # SQLAlchemy engine + session
-│   │   ├── models/
-│   │   │   └── models.py       # ORM: User, Prediction
-│   │   ├── schemas/
-│   │   │   └── schemas.py      # Pydantic v2 request/response models
-│   │   ├── services/
-│   │   │   ├── ml_service.py   # Model loading + inference + attribution
-│   │   │   └── blockchain_service.py  # Web3 + Ganache integration
-│   │   └── main.py             # App factory + lifespan
-│   ├── init_db.py              # Create DB tables
+│   ├── Dockerfile         # Repo-root build context
 │   ├── requirements.txt
-│   └── Dockerfile
-│
-├── ml/                         # Machine learning pipeline
-│   ├── generate_and_train.py   # Dataset gen + model training
-│   ├── data/
-│   │   └── credit_data.csv     # 15,000 synthetic samples
-│   └── models/
-│       ├── credit_score_regressor.pkl   # RandomForestRegressor (R²=0.91)
-│       ├── credit_risk_classifier.pkl   # RandomForestClassifier (acc=86%)
-│       ├── label_encoder.pkl
-│       └── metadata.json
-│
-├── blockchain/
-│   ├── contracts/
-│   │   └── CreditScoreVerifier.sol     # Solidity smart contract
-│   ├── scripts/
-│   │   ├── deploy.py           # Compile + deploy to Ganache
-│   │   └── verify.py           # CLI verification tool
-│   └── artifacts/              # Generated ABI (after deploy)
-│
-├── frontend/                   # React application
+│   └── .env.example
+├── frontend/              # React + Vite
 │   ├── src/
-│   │   ├── pages/
-│   │   │   ├── LoginPage.jsx
-│   │   │   ├── RegisterPage.jsx
-│   │   │   ├── PredictPage.jsx         # Credit score input form
-│   │   │   ├── ResultPage.jsx          # Score gauge + SHAP + blockchain
-│   │   │   ├── HistoryPage.jsx         # Paginated prediction table
-│   │   │   ├── AnalyticsPage.jsx       # Charts dashboard
-│   │   │   └── BlockchainPage.jsx      # On-chain explorer + verify
-│   │   ├── components/
-│   │   │   ├── common/Layout.jsx       # Sidebar navigation
-│   │   │   ├── charts/ScoreGauge.jsx   # SVG gauge chart
-│   │   │   └── charts/ShapChart.jsx    # SHAP waterfall bar chart
-│   │   ├── store/authStore.js          # Zustand + localStorage
-│   │   └── utils/
-│   │       ├── api.js                  # Axios client + interceptors
-│   │       └── helpers.js
-│   ├── Dockerfile
-│   └── nginx.conf
-│
-├── docker-compose.yml          # Full stack: postgres + ganache + backend + frontend
-└── README.md
+│   ├── vercel.json
+│   └── .env.example
+├── ml/                    # Dataset + model training
+│   └── generate_and_train.py
+├── scripts/
+│   ├── render_build.sh    # pip install + train models
+│   └── render_start.sh    # uvicorn 0.0.0.0:$PORT
+├── blockchain/            # Optional Ganache tooling
+├── render.yaml            # Render Blueprint
+├── docker-compose.yml
+└── .env.example
 ```
 
 ---
 
-## Quick Start
-
-### Prerequisites
-- Python 3.10+
-- Node.js 18+
-- PostgreSQL 14+ (or Docker)
-- Git
-
----
-
-### Option A — Docker (Recommended, one command)
-
-```bash
-git clone <repo-url> && cd credit-scoring-system
-
-# Train ML models first
-cd ml && pip install scikit-learn pandas numpy joblib && python generate_and_train.py && cd ..
-
-# Copy env
-cp .env.example .env
-
-# Start everything
-docker-compose up --build
-```
-
-- **Frontend**: http://localhost
-- **API docs**: http://localhost:8000/docs
-- **Ganache RPC**: http://localhost:8545
-
----
-
-### Option B — Local Development
-
-#### 1. ML Training
-
-```bash
-cd ml
-pip install scikit-learn pandas numpy joblib
-python generate_and_train.py
-# → models saved to ml/models/
-```
-
-#### 2. PostgreSQL
-
-```bash
-# If using Docker for just the DB:
-docker run -d --name credit_pg \
-  -e POSTGRES_PASSWORD=password \
-  -e POSTGRES_DB=credit_scoring \
-  -p 5432:5432 postgres:16-alpine
-```
-
-#### 3. Backend
-
-```bash
-cd backend
-python -m venv venv && source venv/bin/activate   # Windows: venv\Scripts\activate
-pip install -r requirements.txt
-
-# Configure environment
-cp .env.example .env
-# Edit .env: set DATABASE_URL, SECRET_KEY
-
-# Create tables
-python init_db.py
-
-# Start API server
-uvicorn app.main:app --reload --port 8000
-```
-
-API docs: http://localhost:8000/docs
-
-#### 4. Blockchain (Optional — falls back to simulation mode)
-
-```bash
-# Install Ganache
-npm install -g ganache
-ganache --port 8545 --deterministic
-
-# In a new terminal:
-cd blockchain
-pip install web3 py-solc-x
-python scripts/deploy.py
-# → Outputs CONTRACT_ADDRESS; paste into backend/.env
-```
-
-#### 5. Frontend
-
-```bash
-cd frontend
-npm install
-npm run dev
-# → http://localhost:3000
-```
-
----
-
-## API Reference
-
-### Authentication
-
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| POST | `/api/auth/register` | Create account |
-| POST | `/api/auth/login` | Login → JWT token |
-| GET  | `/api/auth/me` | Current user info |
-
-### Predictions
-
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| POST | `/api/predictions/predict` | Run AI prediction + blockchain store |
-| GET  | `/api/predictions/history` | Paginated history |
-| GET  | `/api/predictions/{id}` | Single prediction detail |
-| GET  | `/api/predictions/{id}/verify-blockchain` | Re-verify on chain |
-
-### Analytics
-
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| GET | `/api/analytics/summary` | Dashboard aggregates |
-| GET | `/api/analytics/model-info` | ML model metadata |
-
-#### Sample Prediction Request
-
-```bash
-curl -X POST http://localhost:8000/api/predictions/predict \
-  -H "Authorization: Bearer <token>" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "age": 35,
-    "annual_income": 1800000,
-    "employment_status": "employed",
-    "loan_amount": 400000,
-    "debt_to_income": 0.28,
-    "credit_history_length": 10,
-    "payment_history": 0.95,
-    "num_open_accounts": 5,
-    "num_credit_inquiries": 1,
-    "credit_utilization": 0.22
-  }'
-```
-
-#### Sample Response
-
-```json
-{
-  "id": 1,
-  "predicted_score": 762,
-  "risk_category": "Low",
-  "confidence": 0.91,
-  "shap_explanations": [
-    { "feature": "payment_history", "impact": 48.2, "direction": "positive", "description": "On-time payment track record" },
-    { "feature": "credit_utilization", "impact": -12.4, "direction": "negative", "description": "Credit utilization rate" }
-  ],
-  "blockchain": {
-    "tx_hash": "0xabc123...",
-    "block_number": 42,
-    "prediction_hash": "sha256hexstring...",
-    "verified": true,
-    "network": "Ganache (local)"
-  }
-}
-```
-
----
-
-## Machine Learning Details
-
-### Dataset
-- **15,000 synthetic samples** generated with realistic financial correlations
-- Features: age, annual income, employment status, loan amount, debt-to-income, credit history length, payment history, open accounts, credit inquiries, credit utilization
-- Labels: credit score (300–900) + risk category (Low/Medium/High)
-
-### Models
-- **Regressor**: `RandomForestRegressor(n_estimators=200, max_depth=15)` → MAE=21.5, RMSE=27.1, **R²=0.91**
-- **Classifier**: `RandomForestClassifier(n_estimators=200, max_depth=15)` → **Accuracy=86.3%**
-
-### Feature Attribution
-SHAP-style approximation using feature importance × normalized deviation from baseline, providing directional impact scores for each feature per prediction.
-
----
-
-## Blockchain Architecture
-
-### Smart Contract: `CreditScoreVerifier.sol`
-
-```solidity
-// Store a prediction hash on-chain
-function storePrediction(string _predictionHash, uint256 _score, string _riskCategory) external
-
-// Retrieve stored record
-function getPrediction(string _predictionHash) external view returns (...)
-
-// Check existence
-function predictionExists(string _predictionHash) external view returns (bool)
-```
-
-### Flow
-1. Backend computes `SHA-256(input_features + score + risk_category)`
-2. Calls `storePrediction()` on `CreditScoreVerifier.sol` via Web3.py
-3. Returns `tx_hash` + `block_number` to the frontend
-4. User can re-verify at any time via `/api/predictions/{id}/verify-blockchain`
-
-> **Simulation Mode**: If Ganache is unavailable, the service returns a deterministic mock TX hash so the rest of the app works without blockchain setup.
-
----
-
-## Security
-
-- **Passwords**: bcrypt hashed (passlib)
-- **Auth**: JWT (HS256) with 24h expiry
-- **Input validation**: Pydantic v2 with field-level constraints
-- **SQL injection**: SQLAlchemy ORM (parameterized queries)
-- **CORS**: Configurable origins list
-- **Rate limiting**: Add via `slowapi` in production
-
----
-
-## Environment Variables
-
-```env
-# Database
-DATABASE_URL=postgresql://postgres:password@localhost:5432/credit_scoring
-
-# JWT
-SECRET_KEY=minimum-32-character-secret-key
-ALGORITHM=HS256
-ACCESS_TOKEN_EXPIRE_MINUTES=1440
-
-# Blockchain
-GANACHE_URL=http://localhost:8545
-CONTRACT_ADDRESS=0x...         # from deploy.py output
-DEPLOYER_PRIVATE_KEY=0x...     # from Ganache accounts
-
-# ML
-ML_MODELS_PATH=../ml/models
-
-# App
-APP_ENV=development
-CORS_ORIGINS=http://localhost:3000
-```
-
----
-
-## Frontend Pages
-
-| Page | Route | Description |
-|------|-------|-------------|
-| Login | `/login` | JWT authentication |
-| Register | `/register` | Account creation |
-| Predict | `/predict` | 10-field financial form with Demo Fill |
-| Result | `/result/:id` | Score gauge, SHAP waterfall, blockchain proof |
-| History | `/history` | Filterable prediction table with score bars |
-| Analytics | `/analytics` | Score trend, risk donut, feature radar, model metrics |
-| Blockchain | `/blockchain` | Explorer, verify by ID, smart contract info |
-
----
-
-## Skills Demonstrated
-
-- **Machine Learning**: Random Forest regression & classification, feature engineering, model evaluation (MAE/RMSE/R²/accuracy), model serialization
-- **Explainable AI**: SHAP-style feature attribution with directional impact analysis
-- **FastAPI**: Async lifespan, Pydantic v2, OAuth2, dependency injection, error handling, structured logging
-- **PostgreSQL**: SQLAlchemy ORM, relationships, JSON columns, migrations via init script
-- **Blockchain**: Solidity smart contract, Web3.py integration, on-chain hash storage, TX verification
-- **React**: Hooks, Context/Zustand, React Router v6, Recharts, protected routes, form validation
-- **DevOps**: Multi-stage Docker builds, docker-compose orchestration, Nginx reverse proxy, health checks
+## API Quick Reference
+
+| Method | Path | Auth | Description |
+|--------|------|------|-------------|
+| GET | `/` | No | `{"status":"ok"}` |
+| GET | `/health` | No | Health check |
+| POST | `/api/auth/register` | No | Create user |
+| POST | `/api/auth/login` | No | Login → JWT |
+| POST | `/api/predictions/predict` | Yes | Score + explanations |
+| GET | `/api/predictions/history` | Yes | Past predictions |
+| GET | `/api/analytics/summary` | Yes | Dashboard stats |
+
+Interactive docs: `/docs` on the backend URL.
 
 ---
 
 ## License
 
-MIT — free to use for portfolio, learning, and commercial projects.
+Academic / demo project — use at your own discretion.

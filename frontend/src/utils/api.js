@@ -1,7 +1,10 @@
 import axios from 'axios'
 
+// Vercel / production: set VITE_API_URL to https://<your-render-service>.onrender.com/api
+// Local Vite: leave unset to use /api (proxied to the backend in vite.config.js)
+// Docker + nginx: leave as /api (nginx proxies to the backend service)
 const api = axios.create({
-  baseURL: '/api',
+  baseURL: import.meta.env.VITE_API_URL || '/api',
   timeout: 30000,
 })
 

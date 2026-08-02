@@ -26,15 +26,13 @@ logger.add("logs/app.log", rotation="10 MB", retention="7 days", level="DEBUG")
 # ── Startup / shutdown ───────────────────────────────────────────
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    logger.info("🚀 Starting Credit Scoring System API")
-    # Create DB tables
+    logger.info("Starting Credit Scoring System API")
     Base.metadata.create_all(bind=engine)
-    logger.info("✅ Database tables ensured")
-    # Load ML models
+    logger.info("Database tables ensured")
     ml_service.load()
-    logger.info("✅ ML models loaded")
+    logger.info("ML models loaded")
     yield
-    logger.info("👋 Shutting down")
+    logger.info("Shutting down")
 
 
 # ── App factory ──────────────────────────────────────────────────
@@ -43,7 +41,7 @@ app = FastAPI(
     version=settings.APP_VERSION,
     description=(
         "AI-powered credit scoring with blockchain verification. "
-        "Predict scores (300–900), get SHAP explanations, and verify predictions on Ganache."
+        "Predict scores (300–900), get SHAP explanations, and verify predictions on-chain."
     ),
     docs_url="/docs",
     redoc_url="/redoc",
@@ -76,7 +74,7 @@ app.include_router(predictions.router, prefix="/api")
 app.include_router(analytics.router,   prefix="/api")
 
 
-# ── Health check ─────────────────────────────────────────────────
+# ── Health check (Render / Docker) ───────────────────────────────
 @app.get("/health", tags=["Health"])
 def health():
     return {
@@ -89,8 +87,4 @@ def health():
 
 @app.get("/", tags=["Root"])
 def root():
-    return {
-        "message": "Credit Scoring System API",
-        "docs": "/docs",
-        "health": "/health",
-    }
+    return {"status": "ok"}

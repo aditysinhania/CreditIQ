@@ -1,40 +1,59 @@
 # Python
 __pycache__/
-*.pyc
+*.py[cod]
+*$py.class
 *.pyo
 .venv/
 venv/
+env/
 *.egg-info/
+.eggs/
 dist/
 build/
+*.egg
 
-# Environment
+# Environment / secrets
 .env
+.env.local
+.env.*.local
 !.env.example
+!**/.env.example
 
 # Node
 node_modules/
 frontend/dist/
+frontend/.vercel/
+.npm
+.pnpm-store/
 
-# ML
+# ML artifacts (trained during Render/Docker build)
 ml/data/
 ml/models/*.pkl
 
 # Logs
 *.log
 backend/logs/
+logs/
 
 # Docker
 .docker/
 
-# IDE
+# IDE / editor
 .vscode/
 .idea/
 *.swp
+*.swo
+*~
 
-# Testing
+# Testing / coverage
 coverage/
+.coverage
+htmlcov/
 .pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.tox/
+.nox/
 
 # Databases
 *.db
@@ -43,6 +62,10 @@ coverage/
 # OS
 .DS_Store
 Thumbs.db
+Desktop.ini
 
 # Blockchain artifacts
 blockchain/artifacts/
+
+# Render / local tooling
+.render/
